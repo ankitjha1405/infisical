@@ -12,7 +12,6 @@ import {
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
-import type { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 import {
   ProjectPermissionCertificatePolicyActions,
   ProjectPermissionSub,
@@ -23,6 +22,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { getProcessedPermissionRules } from "@app/lib/casl/permission-filter-utils";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
+import type { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 
 import {
   CertPolicyState,
@@ -83,10 +83,7 @@ type TCertificatePolicyServiceFactoryDep = {
   projectPermissionService: TProjectPermissionService;
   applicationPermissionService: TApplicationPermissionService;
   pkiResourcePermissionService?: TPkiResourcePermissionService;
-  pkiResourceAccessService?: Pick<
-    TPkiResourceAccessService,
-    "grantCreatorFullAccess" | "deleteAllResourceGrants"
-  >;
+  pkiResourceAccessService?: Pick<TPkiResourceAccessService, "grantCreatorFullAccess" | "deleteAllResourceGrants">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
 };
 

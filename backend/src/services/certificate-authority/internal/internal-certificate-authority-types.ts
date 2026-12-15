@@ -48,9 +48,9 @@ export type TUpdateInternalCertificateAuthorityDTO = z.infer<typeof UpdateIntern
 
 export type TCreateCaDTO =
   | {
-  isInternal: true;
-  projectId: string;
-  creatorActor?: TActorContext;
+      isInternal: true;
+      projectId: string;
+      creatorActor?: TActorContext;
       type: InternalCaType;
       friendlyName?: string;
       name?: string;
