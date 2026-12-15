@@ -18,53 +18,55 @@ import {
 import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, InlineItem } from "@infisical/cipher/ui/layout";
-import { Meta } from "@infisical/cipher/ui/text";
+import { Meta, SmallText } from "@infisical/cipher/ui/text";
 import { Tooltip, TooltipText } from "@infisical/cipher/ui/tooltip";
-import { Link } from "@tanstack/react-router";
 import { UnlinkIcon } from "lucide-react";
 
+import { accessSummaryOf } from "@app/components/agent-vault/accessSummary";
 import {
   displayHostPattern,
   hostPatternOf,
   SERVICE_TYPE_LABELS
 } from "@app/components/agent-vault/service-sheet/serviceSchema";
-import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
 import {
   AgentVaultCredentialType,
   AgentVaultOauthStatus,
   AgentVaultServiceType
 } from "@app/hooks/api/agentVault/enums";
-import type { TAgentVaultBundleRef, TAgentVaultService } from "@app/hooks/api/agentVault/types";
+import type {
+  TAgentVaultBundleRef,
+  TAgentVaultDirectGrantCounts,
+  TAgentVaultService
+} from "@app/hooks/api/agentVault/types";
 
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
-import { v4Path } from "../../links";
 import { targetOf } from "./agent-vault-utils";
 import { OAuthStatusBadge } from "./service-oauth";
 import { DateCell, descriptionLine, ServiceIcon, useFittingCount } from "./shared";
 
 import css from "./resources.module.css";
 
-const detailRoute = v4Path(
-  "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
-);
-const BUNDLES_SHOWN = 2;
-
 export type TListedService = TAgentVaultService & {
   accessBundles?: TAgentVaultBundleRef[];
   isGranted?: boolean;
+  directGrants?: TAgentVaultDirectGrantCounts;
 };
 
-const Overflow = ({ shown, hidden }: { shown: ReactNode; hidden: string[] }) => (
-  <Inline gap={4} align="center" wrap={false}>
-    {shown}
-    {hidden.length > 0 && (
-      <Tooltip content={hidden.join(", ")}>
-        <Meta tabIndex={0}>+{hidden.length}</Meta>
-      </Tooltip>
-    )}
-  </Inline>
-);
+const AccessSummary = ({ service }: { service: TListedService }) => {
+  const summary = accessSummaryOf({
+    bundles: service.accessBundles?.length,
+    directGrants: service.directGrants
+  });
+  if (summary) return <span title={summary}>{summary}</span>;
+  // Without directGrants the caller can't see grants, so an empty cell can't claim only admins have access.
+  if (!service.directGrants) return null;
+  return (
+    <TooltipText content="Admins can use every service without a grant. Add it to an access bundle or grant it to members.">
+      <SmallText muted>Admins only</SmallText>
+    </TooltipText>
+  );
+};
 
 // Hosts that would be cut off move into "+N"; the first always shows, truncated only when it alone is too long.
 const HostList = ({ hosts }: { hosts: string[] }) => {
@@ -95,7 +97,7 @@ const HostList = ({ hosts }: { hosts: string[] }) => {
   );
 };
 
-const Target = ({ service }: { service: TAgentVaultService }) => {
+export const Target = ({ service }: { service: TAgentVaultService }) => {
   if (service.type === AgentVaultServiceType.Http) {
     return <HostList hosts={displayHostPattern(service.hostPattern).split(", ")} />;
   }
@@ -164,7 +166,6 @@ const OAuthAttention = ({ service }: { service: TAgentVaultService }) => {
 };
 
 export const ServicesTable = ({
-  orgId,
   projectId,
   accessBundleId,
   services,
@@ -177,9 +178,8 @@ export const ServicesTable = ({
   onEdit,
   onSetUp,
   onManageAccess,
-  fromAllView = false
+  onOpen
 }: {
-  orgId: string;
   projectId: string;
   accessBundleId?: string;
   services: readonly TListedService[];
@@ -193,7 +193,8 @@ export const ServicesTable = ({
   onSetUp: (service: TAgentVaultService) => void;
   // Set for whoever can grant a service on its own. Never on a bundle's page, which manages the bundle's grants.
   onManageAccess?: (service: TListedService) => void;
-  fromAllView?: boolean;
+  // Opens a service's details and access when its row is clicked. Without it, rows don't open.
+  onOpen?: (service: TListedService) => void;
 }) => {
   const resources = useV4Adapter("agentVaultResources");
   const deleteService = resources.useDeleteService(projectId);
@@ -248,43 +249,10 @@ export const ServicesTable = ({
       ? []
       : [
           {
-            id: "accessBundles",
-            header: fromAllView ? "Access bundles" : "Access",
+            id: "access",
+            header: "Access",
             width: 200,
-            render: (service: TListedService) => {
-              const bundles = service.accessBundles ?? [];
-              // The all-resources view describes the service, not the viewer, so it leaves out the viewer's own grant.
-              const isGranted = Boolean(service.isGranted) && !fromAllView;
-              if (!bundles.length && !isGranted) return null;
-              // The caller's own grant on the service comes first and takes one of the shown places.
-              const bundlesShown = isGranted ? BUNDLES_SHOWN - 1 : BUNDLES_SHOWN;
-              return (
-                <Overflow
-                  shown={
-                    <>
-                      {isGranted && (
-                        <TooltipText content="Granted on its own, to you or a group you're in, without an access bundle">
-                          <Badge tone="soft">Direct grant</Badge>
-                        </TooltipText>
-                      )}
-                      {bundles.slice(0, bundlesShown).map((bundle) => (
-                        <Badge key={bundle.id} tone="outline" asChild>
-                          <Link
-                            to={detailRoute}
-                            params={{ orgId, projectId, accessBundleId: bundle.id }}
-                            search={fromAllView ? allResourcesSearch : undefined}
-                            onClick={(event) => event.stopPropagation()}
-                          >
-                            {bundle.name}
-                          </Link>
-                        </Badge>
-                      ))}
-                    </>
-                  }
-                  hidden={bundles.slice(bundlesShown).map((bundle) => bundle.name)}
-                />
-              );
-            }
+            render: (service: TListedService) => <AccessSummary service={service} />
           } satisfies DataTableColumn<TListedService>
         ]),
     {
@@ -351,6 +319,7 @@ export const ServicesTable = ({
         getRowId={(service) => service.id}
         rowLabel={(service) => service.name}
         rowActions={rowActions}
+        onRowActivate={onOpen}
         sort={sort}
         onSortChange={onSortChange}
         empty={empty}
