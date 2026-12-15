@@ -65,7 +65,7 @@ export type TMembershipService = {
   resolveRoles(input: TResolveMembershipRolesInput): Promise<TCustomRoleIds>;
   addMembers(input: TAddMembersRequest): Promise<TAddMembersResult>;
   changeMembership(input: TChangeMembershipRequest): Promise<TChangeMembershipResult>;
-  getMemberById(membershipId: string): Promise<Membership | null>;
+  getMemberById(membershipId: string, options?: TReadOptions): Promise<Membership | null>;
   removeMembers(input: TRemoveMembersInput): Promise<TRemoveMembersResult>;
   getMember(scope: TMembershipScope, actor: Actor, options?: TReadOptions): Promise<Membership | null>;
   // Project or resource scope, active or not. Groups don't count.
@@ -337,7 +337,7 @@ export class MembershipService implements TMembershipService {
     builtInRoles,
     plan
   }: TResolveMembershipRolesInput): Promise<TCustomRoleIds> {
-    Membership.assertValidRoles(actor, roles);
+    Membership.assertValidRoles(actor, roles, { allowTemporaryOnly: scope.scope === RESOURCE_SCOPE });
     if (!plan.temporaryAccess && roles.some((role) => role.isTemporary)) {
       throw new RuleViolationError({
         message: "Temporary access is not available on your current plan. Please upgrade to continue."
@@ -391,8 +391,8 @@ export class MembershipService implements TMembershipService {
     return this.transactionRunner.run(({ stores }) => changeMembership(stores, { ...input, roles: resolved }));
   }
 
-  getMemberById(membershipId: string): Promise<Membership | null> {
-    return this.membershipStore.findById(membershipId);
+  getMemberById(membershipId: string, options?: TReadOptions): Promise<Membership | null> {
+    return this.membershipStore.findById(membershipId, options);
   }
 
   removeMembers(input: TRemoveMembersInput): Promise<TRemoveMembersResult> {

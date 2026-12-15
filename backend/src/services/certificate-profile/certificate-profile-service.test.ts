@@ -1314,7 +1314,7 @@ describe("CertificateProfileService", () => {
 
       expect(result).toEqual(sampleProfile);
       expect(mockCertificateProfileDAL.findByIdWithOwnerOrgId).toHaveBeenCalledWith("profile-123");
-      expect(mockCertificateProfileDAL.deleteById).toHaveBeenCalledWith("profile-123");
+      expect(mockCertificateProfileDAL.deleteById).toHaveBeenCalledWith("profile-123", undefined);
     });
 
     it("should throw NotFoundError when profile not found", async () => {
@@ -1575,7 +1575,7 @@ describe("CertificateProfileService", () => {
         });
 
         expect(result).toEqual(sampleProfile);
-        expect(mockCertificateProfileDAL.deleteById).toHaveBeenCalledWith("profile-123");
+        expect(mockCertificateProfileDAL.deleteById).toHaveBeenCalledWith("profile-123", undefined);
       });
     });
 
