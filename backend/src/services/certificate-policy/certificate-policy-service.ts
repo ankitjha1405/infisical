@@ -6,12 +6,10 @@ import {
   ApplicationPermissionActions,
   ApplicationPermissionSub,
   PkiResourcePermissionActions,
-  PkiResourcePermissionSub,
   TApplicationPermissionService,
   TPkiResourcePermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { ReadFrom } from "@app/domains/lib/data-access";
 import {
   ProjectPermissionCertificatePolicyActions,
   ProjectPermissionSub,
@@ -22,6 +20,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { getProcessedPermissionRules } from "@app/lib/casl/permission-filter-utils";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
+import { assertPkiResourceAccess } from "@app/services/pki-resource-access/assert-pki-resource-access";
 import type { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 
 import {
@@ -107,7 +106,7 @@ export const certificatePolicyServiceFactory = ({
   pkiResourceAccessService,
   projectDAL
 }: TCertificatePolicyServiceFactoryDep) => {
-  const $assertPolicyAccess = async ({
+  const $assertPolicyAccess = ({
     actor,
     policy,
     action,
@@ -117,34 +116,22 @@ export const certificatePolicyServiceFactory = ({
     policy: { id: string; projectId: string; name: string };
     action: PkiResourcePermissionActions;
     legacyAction: ProjectPermissionCertificatePolicyActions;
-  }) => {
-    if (pkiResourcePermissionService) {
-      const resourcePermission = await pkiResourcePermissionService.getResourcePermission(
-        {
-          actor,
-          projectId: policy.projectId,
-          resourceType: ResourceType.CertificatePolicy,
-          resourceId: policy.id
-        },
-        action === PkiResourcePermissionActions.Read ? undefined : { readFrom: ReadFrom.Primary }
-      );
-      resourcePermission.assert({
-        action,
-        subject: PkiResourcePermissionSub.CertificatePolicy
-      });
-      return;
-    }
-    const permission = await projectPermissionService.getProjectPermission({
+  }) =>
+    assertPkiResourceAccess({
+      pkiResourcePermissionService,
+      projectPermissionService,
       actor,
       projectId: policy.projectId,
-      type: ProjectType.CertificateManager
+      resourceType: ResourceType.CertificatePolicy,
+      resourceId: policy.id,
+      action,
+      legacyFallback: (permission) =>
+        permission.assert({
+          action: legacyAction,
+          subject: ProjectPermissionSub.CertificatePolicies,
+          fields: { name: policy.name }
+        })
     });
-    permission.assert({
-      action: legacyAction,
-      subject: ProjectPermissionSub.CertificatePolicies,
-      fields: { name: policy.name }
-    });
-  };
   const consolidateAttributeArray = <T extends { type: string }>(attributes: T[]): T[] => {
     const consolidated = new Map<string, T>();
 
