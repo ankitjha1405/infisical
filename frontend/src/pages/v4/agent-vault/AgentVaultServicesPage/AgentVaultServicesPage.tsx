@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { FilterBar, type FilterBarField } from "@infisical/cipher/patterns/filter-bar";
-import { Alert } from "@infisical/cipher/ui/alert";
 import { Button } from "@infisical/cipher/ui/button";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import { EmptyState } from "@infisical/cipher/ui/empty";
@@ -17,7 +16,7 @@ import {
   canManageAgentVaultGrants,
   canManageAgentVaultServices
 } from "@app/helpers/agentVaultPermissions";
-import { allResourcesSearch, isAllResourcesView } from "@app/helpers/agentVaultResourceView";
+import { isAllResourcesView } from "@app/helpers/agentVaultResourceView";
 import { AgentVaultGrantTargetType } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
@@ -29,16 +28,12 @@ import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { PageLoader } from "../../shell/project-gate";
-import {
-  CreateSessionButton,
-  CreateSessionSheet
-} from "../AgentVaultSessionsPage/create-session-sheet";
-import { AgentVaultIntro } from "../intro";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
 import { ManageAccessSheet, type TManageAccessTarget } from "../resources/manage-access-sheet";
 import { PersonalValuesDialog } from "../resources/personal-values-dialog";
 import { ServiceSheet } from "../resources/service-sheet";
 import { ServicesTable } from "../resources/services-table";
+import { MyServices } from "./my-services";
 
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services");
 const TABLE = "agentVaultServicesTable";
@@ -57,15 +52,8 @@ const FILTER_FIELDS: FilterBarField[] = [
 ];
 const DEFAULT_SORT = { columnId: "name", direction: "asc" as "asc" | "desc" };
 
-const Services = ({
-  orgId,
-  projectId,
-  isAll
-}: {
-  orgId: string;
-  projectId: string;
-  isAll: boolean;
-}) => {
+// Every service in the project, for whoever manages services. Each member's own list is MyServices.
+const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const resources = useV4Adapter("agentVaultResources");
   const navigate = useNavigate();
   const { requiresSetup } = useSearch({ from: route });
@@ -81,7 +69,6 @@ const Services = ({
   const [sheet, setSheet] = useState<{ service?: TAgentVaultService }>();
   const [settingUp, setSettingUp] = useState<TAgentVaultService>();
   const [managing, setManaging] = useState<TManageAccessTarget>();
-  const [isStartingSession, setIsStartingSession] = useState(false);
   useAgentVaultCreateIntent(() => setSheet({}), canManageServices);
 
   const setRequiringSetup = (next: boolean) => {
@@ -102,21 +89,13 @@ const Services = ({
   } = resources.useServices(projectId, {
     search: debouncedSearch.trim() || undefined,
     requiresSetup: onlyRequiringSetup || undefined,
-    granted: isAll ? undefined : true,
     orderBy: ORDER_BY[sort.columnId] ?? "name",
     orderDirection: sort.direction,
     limit: perPage,
     offset: (page - 1) * perPage
   });
-  const { data: requiringSetup } = resources.useServices(
-    projectId,
-    { requiresSetup: true, granted: true, limit: 1 },
-    { enabled: !isAll }
-  );
   const services = data?.services ?? [];
   const totalCount = data?.totalCount ?? 0;
-  const requiringSetupCount = requiringSetup?.totalCount ?? 0;
-  const firstRequiringSetup = requiringSetup?.services[0];
   useResetPageHelper({ totalCount, offset: (page - 1) * perPage, setPage });
 
   const isFiltered = Boolean(debouncedSearch.trim()) || onlyRequiringSetup;
@@ -125,30 +104,15 @@ const Services = ({
       size="sm"
       media="bare"
       icon="proxy"
-      title="No services granted to you"
-      description="Ask an admin to grant you the services you need, directly or through an access bundle."
+      title="No services yet"
+      description="Add a service for each API, MCP server, database or SSH server agents need."
+      actions={
+        <Button variant="outline" icon="plus" onClick={() => setSheet({})}>
+          Add service
+        </Button>
+      }
     />
   );
-  if (canManageServices && !isAll)
-    empty = (
-      <EmptyState
-        size="sm"
-        media="bare"
-        icon="proxy"
-        title="No services granted to you"
-        description="Services granted to you, directly or through an access bundle, show up here."
-        actions={
-          <Button
-            variant="outline"
-            onClick={() =>
-              navigate({ to: route, params: { orgId, projectId }, search: allResourcesSearch })
-            }
-          >
-            View all services
-          </Button>
-        }
-      />
-    );
   if (loadError && !data)
     empty = (
       <EmptyState
@@ -176,67 +140,21 @@ const Services = ({
         }}
       />
     );
-  else if (isAll)
-    empty = (
-      <EmptyState
-        size="sm"
-        media="bare"
-        icon="proxy"
-        title="No services yet"
-        description="Add a service for each API, MCP server, database or SSH server agents need."
-        actions={
-          <Button variant="outline" icon="plus" onClick={() => setSheet({})}>
-            Add service
-          </Button>
-        }
-      />
-    );
 
   return (
     <TooltipProvider>
-      <PageTitle title={isAll ? "All Services" : "Services"} />
+      <PageTitle title="All Services" />
       <Stack gap={24}>
         <PageHeader
-          title={isAll ? "All services" : "Services"}
-          description={
-            isAll
-              ? "Define each API, MCP server, database and SSH server once, then add it to the access bundles that need it or grant it to members directly."
-              : "The services your agents can reach, granted to you directly or through access bundles."
-          }
+          title="All services"
+          description="Define each API, MCP server, database and SSH server once, then add it to the access bundles that need it or grant it to members directly."
           badges={<DocumentationLink href={AgentVaultDocs.services} subject="services" />}
           actions={
-            isAll ? (
-              <Button variant="accent" icon="plus" onClick={() => setSheet({})}>
-                Add service
-              </Button>
-            ) : (
-              <CreateSessionButton
-                orgId={orgId}
-                projectId={projectId}
-                onClick={() => setIsStartingSession(true)}
-              />
-            )
+            <Button variant="accent" icon="plus" onClick={() => setSheet({})}>
+              Add service
+            </Button>
           }
         />
-        {!isAll && <AgentVaultIntro />}
-        {!isAll && requiringSetupCount > 0 && firstRequiringSetup && (
-          <Alert
-            tone="warn"
-            actions={
-              onlyRequiringSetup ? undefined : (
-                <Button variant="outline" size="sm" onClick={() => setRequiringSetup(true)}>
-                  View services
-                </Button>
-              )
-            }
-          >
-            {`${
-              requiringSetupCount === 1
-                ? `${firstRequiringSetup.name} requires your personal values.`
-                : `${requiringSetupCount} services require your personal values.`
-            } Your sessions can't reach ${requiringSetupCount === 1 ? "it" : "them"} until you set ${requiringSetupCount === 1 ? "it" : "them"} up.`}
-          </Alert>
-        )}
         <FilterBar
           label="Service filters"
           editor="batched"
@@ -262,7 +180,7 @@ const Services = ({
         <ServicesTable
           orgId={orgId}
           projectId={projectId}
-          fromAllView={isAll}
+          fromAllView
           services={services}
           canManage={canManageServices}
           loading={isPending}
@@ -321,14 +239,6 @@ const Services = ({
         target={managing}
         onOpenChange={(open) => !open && setManaging(undefined)}
       />
-      {!isAll && (
-        <CreateSessionSheet
-          orgId={orgId}
-          projectId={projectId}
-          open={isStartingSession}
-          onOpenChange={setIsStartingSession}
-        />
-      )}
     </TooltipProvider>
   );
 };
@@ -346,8 +256,7 @@ export const AgentVaultServicesPage = () => {
         <PageLoader label="Loading services" />
       </>
     );
-  const isAll = isAllResourcesView(selectedTab, canManageAgentVaultServices(permission));
-  return (
-    <Services key={`${projectId}:${isAll}`} orgId={orgId} projectId={projectId} isAll={isAll} />
-  );
+  if (isAllResourcesView(selectedTab, canManageAgentVaultServices(permission)))
+    return <AllServices key={`${projectId}:all`} orgId={orgId} projectId={projectId} />;
+  return <MyServices key={`${projectId}:mine`} orgId={orgId} projectId={projectId} />;
 };
