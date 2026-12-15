@@ -1532,7 +1532,8 @@ export const registerRoutes = async (
     certificatePolicyDAL,
     certificateProfileDAL,
     userDAL,
-    identityDAL
+    identityDAL,
+    groupDAL
   });
 
   const certificatePolicyService = certificatePolicyServiceFactory({
