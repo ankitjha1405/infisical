@@ -20,12 +20,11 @@ import { accessSummaryOf } from "@app/components/agent-vault/accessSummary";
 import { nativeTargetText } from "@app/components/agent-vault/nativeServiceMeta";
 import { OAuthStatusBadge } from "@app/components/agent-vault/service-sheet/OAuthStatus";
 import {
-  credentialLabel,
+  credentialOwnerLabel,
   displayHostPattern,
   hostPatternOf,
   isNativeService,
-  SERVICE_TYPE_LABELS,
-  storedMemberFields
+  SERVICE_TYPE_LABELS
 } from "@app/components/agent-vault/service-sheet/serviceSchema";
 import { ServiceIcon } from "@app/components/agent-vault/ServiceIconStack";
 import { createNotification } from "@app/components/notifications";
@@ -242,13 +241,6 @@ const TargetCell = ({ service }: { service: TAgentVaultService }) => {
     </span>
   );
 };
-
-const CredentialCell = ({ service }: { service: TAgentVaultService }) => (
-  <span className="flex items-center gap-1.5 text-sm whitespace-nowrap">
-    {credentialLabel(service.type, service.credential.type)}
-    {storedMemberFields(service).length > 0 && <span className="text-muted">per member</span>}
-  </span>
-);
 
 // A connection missing scopes still works for what it was granted, so it stays configured but asks to reconnect.
 const PersonalSetupBadge = ({
@@ -598,7 +590,9 @@ export const ServicesCard = ({
                   ) : (
                     <>
                       <TableCell>
-                        <CredentialCell service={service} />
+                        <span className="text-sm whitespace-nowrap">
+                          {credentialOwnerLabel(service)}
+                        </span>
                       </TableCell>
                       <TableCell>
                         <AccessCell service={service} orgId={currentOrg.id} projectId={projectId} />
