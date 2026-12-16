@@ -12,8 +12,7 @@ import {
   SearchIcon,
   TrashIcon,
   TriangleAlertIcon,
-  UnlinkIcon,
-  UsersIcon
+  UnlinkIcon
 } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
@@ -118,12 +117,9 @@ type TListedService = TAgentVaultService & {
   directGrants?: TAgentVaultDirectGrantCounts;
 };
 
-// The bundles a service is in, then who holds it on its own, so an admin sees who can use it besides admins.
-type TAccessItem = { id: string; label: string; isBundle: boolean };
+const EmptyCell = () => <span className="text-sm text-muted">&mdash;</span>;
 
-const directGrantsIcon = <UsersIcon />;
-
-const AccessCell = ({
+const BundlesCell = ({
   service,
   orgId,
   projectId
@@ -133,44 +129,36 @@ const AccessCell = ({
   projectId: string;
 }) => {
   const bundles = service.accessBundles ?? [];
-  const grants = accessSummaryOf({ directGrants: service.directGrants });
-  // Without directGrants the caller can't see grants, so an empty cell can't claim only admins have access.
-  if (!bundles.length && !service.directGrants)
-    return <span className="text-sm text-muted">&mdash;</span>;
-  if (!bundles.length && !grants)
-    return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span className="text-sm text-muted">Admins Only</span>
-        </TooltipTrigger>
-        <TooltipContent>
-          Admins can use every service without a grant. Add it to an access bundle to share it.
-        </TooltipContent>
-      </Tooltip>
-    );
-  // Direct grants are one more badge in the same list, so they sit next to the bundles and fold into "+N" with them.
-  const items: TAccessItem[] = [
-    ...bundles.map((bundle) => ({ id: bundle.id, label: bundle.name, isBundle: true })),
-    ...(grants ? [{ id: "direct-grants", label: grants, isBundle: false }] : [])
-  ];
+  if (!bundles.length) return <EmptyCell />;
   return (
     <OverflowBadgeList
-      items={items}
-      getKey={(item) => item.id}
-      getLabel={(item) => item.label}
-      getIcon={(item) => (item.isBundle ? undefined : directGrantsIcon)}
-      getTooltip={(item) =>
-        item.isBundle ? undefined : "Granted directly, without an access bundle"
-      }
-      getLinkProps={(item) =>
-        item.isBundle
-          ? linkOptions({
-              to: "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId",
-              params: { orgId, projectId, accessBundleId: item.id }
-            })
-          : undefined
+      items={bundles}
+      getKey={(bundle) => bundle.id}
+      getLabel={(bundle) => bundle.name}
+      getLinkProps={(bundle) =>
+        linkOptions({
+          to: "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId",
+          params: { orgId, projectId, accessBundleId: bundle.id }
+        })
       }
     />
+  );
+};
+
+// Classic has no way to manage a service's direct grants, so the count only says who holds them.
+const DirectAccessCell = ({ service }: { service: TListedService }) => {
+  const grants = service.directGrants;
+  const total = grants ? grants.users + grants.groups + grants.machineIdentities : 0;
+  if (!total) return <EmptyCell />;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="text-sm whitespace-nowrap">
+          {total} {total === 1 ? "member" : "members"}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{accessSummaryOf({ directGrants: grants })}</TooltipContent>
+    </Tooltip>
   );
 };
 
@@ -559,7 +547,8 @@ export const ServicesCard = ({
               ) : (
                 <>
                   <TableHead>Connection</TableHead>
-                  <TableHead>Access</TableHead>
+                  <TableHead>Access Bundles</TableHead>
+                  <TableHead>Direct Access</TableHead>
                 </>
               )}
               <TableHead className="w-0" />
@@ -571,7 +560,7 @@ export const ServicesCard = ({
               Array.from({ length: 3 }).map((_, index) => (
                 // eslint-disable-next-line react/no-array-index-key
                 <TableRow key={`service-skeleton-${index}`}>
-                  {Array.from({ length: isBundle ? 5 : 4 }).map((__, cell) => (
+                  {Array.from({ length: 5 }).map((__, cell) => (
                     // eslint-disable-next-line react/no-array-index-key
                     <TableCell key={`service-skeleton-${index}-${cell}`}>
                       <Skeleton className="h-4 w-full" />
@@ -661,7 +650,14 @@ export const ServicesCard = ({
                         <OrgConnectionCell service={service} />
                       </TableCell>
                       <TableCell>
-                        <AccessCell service={service} orgId={currentOrg.id} projectId={projectId} />
+                        <BundlesCell
+                          service={service}
+                          orgId={currentOrg.id}
+                          projectId={projectId}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <DirectAccessCell service={service} />
                       </TableCell>
                     </>
                   )}
