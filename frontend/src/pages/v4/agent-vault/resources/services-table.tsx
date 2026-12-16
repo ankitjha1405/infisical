@@ -24,9 +24,11 @@ import { UnlinkIcon } from "lucide-react";
 
 import { accessSummaryOf } from "@app/components/agent-vault/accessSummary";
 import {
+  credentialLabel,
   displayHostPattern,
   hostPatternOf,
-  SERVICE_TYPE_LABELS
+  SERVICE_TYPE_LABELS,
+  storedMemberFields
 } from "@app/components/agent-vault/service-sheet/serviceSchema";
 import {
   AgentVaultCredentialType,
@@ -147,6 +149,13 @@ const SetupBadge = ({
   );
 };
 
+const Credential = ({ service }: { service: TAgentVaultService }) => (
+  <Inline gap={6} align="center" wrap={false}>
+    <span>{credentialLabel(service.type, service.credential.type)}</span>
+    {storedMemberFields(service).length > 0 && <SmallText muted>per member</SmallText>}
+  </Inline>
+);
+
 const OAuthAttention = ({ service }: { service: TAgentVaultService }) => {
   const { credential } = service;
   if (
@@ -190,7 +199,9 @@ export const ServicesTable = ({
   empty: ReactNode;
   pagination?: ReactNode;
   onEdit: (service: TAgentVaultService) => void;
-  onSetUp: (service: TAgentVaultService) => void;
+  // Set where the caller sets up their own values from this table. The all-services view leaves it out, since an admin
+  // does that from their own Services page.
+  onSetUp?: (service: TAgentVaultService) => void;
   // Set for whoever can grant a service on its own. Never on a bundle's page, which manages the bundle's grants.
   onManageAccess?: (service: TListedService) => void;
   // Opens a service's details and access when its row is clicked. Without it, rows don't open.
@@ -206,7 +217,7 @@ export const ServicesTable = ({
   const renderNameBadges = (service: TListedService) => (
     <>
       <OAuthAttention service={service} />
-      <SetupBadge service={service} onSetUp={onSetUp} />
+      {onSetUp && <SetupBadge service={service} onSetUp={onSetUp} />}
     </>
   );
 
@@ -230,14 +241,18 @@ export const ServicesTable = ({
       secondary: (service) => descriptionLine(service.description, css.afterServiceIcon),
       badges: renderNameBadges
     },
-    {
-      id: "type",
-      header: "Type",
-      sortable: true,
-      width: 112,
-      dropFirst: true,
-      render: (service) => <span>{SERVICE_TYPE_LABELS[service.type]}</span>
-    },
+    ...(isBundle
+      ? [
+          {
+            id: "type",
+            header: "Type",
+            sortable: true,
+            width: 112,
+            dropFirst: true,
+            render: (service: TListedService) => <span>{SERVICE_TYPE_LABELS[service.type]}</span>
+          } satisfies DataTableColumn<TListedService>
+        ]
+      : []),
     {
       id: "target",
       header: "Target",
@@ -246,23 +261,30 @@ export const ServicesTable = ({
       render: (service) => <Target service={service} />
     },
     ...(isBundle
-      ? []
+      ? [
+          {
+            id: "createdAt",
+            header: "Created",
+            sortable: true,
+            width: 128,
+            dropFirst: true,
+            render: (service: TListedService) => <DateCell value={service.createdAt} />
+          } satisfies DataTableColumn<TListedService>
+        ]
       : [
+          {
+            id: "credential",
+            header: "Credential",
+            width: 180,
+            render: (service: TListedService) => <Credential service={service} />
+          } satisfies DataTableColumn<TListedService>,
           {
             id: "access",
             header: "Access",
             width: 200,
             render: (service: TListedService) => <AccessSummary service={service} />
           } satisfies DataTableColumn<TListedService>
-        ]),
-    {
-      id: "createdAt",
-      header: "Created",
-      sortable: true,
-      width: 128,
-      dropFirst: true,
-      render: (service) => <DateCell value={service.createdAt} />
-    }
+        ])
   ];
 
   const rowActions: DataTableRowActions<TListedService> = {
@@ -277,12 +299,12 @@ export const ServicesTable = ({
         ]
       : undefined,
     menuDisabledReason: (service) =>
-      canManage || service.personalValues || manageAccess
+      canManage || (onSetUp && service.personalValues) || manageAccess
         ? undefined
         : "Only admins can change services",
     renderMenu: (service) => (
       <>
-        {service.personalValues && (
+        {onSetUp && service.personalValues && (
           <DropdownMenuItem onSelect={() => onSetUp(service)}>
             <Icon name="key" />
             {service.personalValues.isConfigured
